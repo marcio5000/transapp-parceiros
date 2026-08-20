@@ -1,3 +1,4 @@
+import json
 import os
 from datetime import datetime
 import gspread
@@ -7,11 +8,10 @@ import streamlit as st
 diretorio_atual = os.path.dirname(os.path.abspath(__file__))
 
 # --- CADASTRO DE USUÁRIOS E SENHAS ---
-# Altere ou adicione os usuários permitidos aqui
 USUARIOS_AUTORIZADOS = {
     "admin": "1234",
     "marcio": "transapp2026",
-    "parceiro1": "senha123"
+    "parceiro1": "senha123",
 }
 
 
@@ -20,17 +20,36 @@ def conectar_google_sheets():
         "https://spreadsheets.google.com/feeds",
         "https://www.googleapis.com/auth/drive",
     ]
+
+    # 1. Prioridade no PC: Tenta usar o arquivo credentials.json local
     caminho_credenciais = os.path.join(diretorio_atual, "credentials.json")
+    if os.path.exists(caminho_credenciais):
+        creds = ServiceAccountCredentials.from_json_keyfile_name(
+            caminho_credenciais, scope
+        )
+        client = gspread.authorize(creds)
+        return client.open("PARCEIROS APP").sheet1
 
-    if not os.path.exists(caminho_credenciais):
-        st.error("Arquivo 'credentials.json' não encontrado na pasta do projeto!")
-        st.stop()
+    # 2. Prioridade na Nuvem: Tenta ler dos Secrets do Streamlit Cloud
+    try:
+        if "gcp_service_account" in st.secrets:
+            creds_dict = dict(st.secrets["gcp_service_account"])
+            if "private_key" in creds_dict:
+                creds_dict["private_key"] = creds_dict["private_key"].replace(
+                    "\\n", "\n"
+                )
+            creds = ServiceAccountCredentials.from_json_keyfile_dict(
+                creds_dict, scope
+            )
+            client = gspread.authorize(creds)
+            return client.open("PARCEIROS APP").sheet1
+    except Exception:
+        pass
 
-    creds = ServiceAccountCredentials.from_json_keyfile_name(
-        caminho_credenciais, scope
+    st.error(
+        "Arquivo 'credentials.json' não encontrado na pasta do projeto nem nas configurações da nuvem!"
     )
-    client = gspread.authorize(creds)
-    return client.open("PARCEIROS APP").sheet1
+    st.stop()
 
 
 st.set_page_config(
@@ -119,7 +138,6 @@ with st.form("form_inadimplente", clear_on_submit=True):
                 dt_atual = datetime.now().strftime("%d/%m/%Y %H:%M")
                 responsavel = st.session_state.usuario_atual
 
-                # Salva a linha no Google Sheets contendo quem cadastrou (responsavel)
                 sheet.append_row([
                     novo_id,
                     cpf_limpo,
