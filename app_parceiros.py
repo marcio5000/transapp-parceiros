@@ -2,6 +2,7 @@ import json
 from datetime import datetime
 import firebase_admin
 from firebase_admin import credentials, firestore
+import pandas as pd
 import streamlit as st
 
 # --- CONEXÃO FIREBASE ---
@@ -120,7 +121,7 @@ with st.form("form_cadastro", clear_on_submit=True):
                 st.success(f"Cliente {nome.upper()} cadastrado com sucesso!")
                 st.rerun()
 
-# --- TABELA E BAIXA ---
+# --- TABELA E CONSULTA DE CLIENTES ---
 st.divider()
 st.subheader("Base de Clientes Restritos")
 
@@ -128,9 +129,67 @@ docs = db.collection("restricoes").stream()
 lista = [d.to_dict() for d in docs]
 
 if lista:
-    st.dataframe(lista, use_container_width=True)
+    # 🔍 CAMPO DE CONSULTA EM CIMA DA TABELA
+    termo_busca = st.text_input(
+        "🔍 Consultar por Nome, CPF ou CNH:",
+        placeholder="Digite o nome, CPF ou CNH para filtrar...",
+    )
 
-    # RESTRICAO DE EXCLUSÃO: Apenas Administrador pode dar baixa pela Web
+    # Converte os dados para DataFrame para controlar a ordem das colunas
+    df = pd.DataFrame(lista)
+
+    # Garante a existência dos campos mesmo que algum registro antigo não tenha
+    for col in [
+        "nome",
+        "cpf",
+        "cnh",
+        "telefone",
+        "valor",
+        "motivo",
+        "data",
+        "cadastrado_por",
+    ]:
+        if col not in df.columns:
+            df[col] = ""
+
+    # ORDEM SOLICITADA DAS COLUNAS
+    ordem_colunas = [
+        "nome",
+        "cpf",
+        "cnh",
+        "telefone",
+        "valor",
+        "motivo",
+        "data",
+        "cadastrado_por",
+    ]
+    df = df[ordem_colunas]
+
+    # Renomeia para exibição bonita na tabela
+    df.columns = [
+        "NOME",
+        "CPF",
+        "CNH",
+        "TELEFONE",
+        "VALOR R$",
+        "MOTIVO",
+        "DATA CADASTRO",
+        "CADASTRADO POR",
+    ]
+
+    # Aplicação do Filtro de Busca
+    if termo_busca.strip():
+        busca = termo_busca.strip().lower()
+        df = df[
+            df["NOME"].astype(str).str.lower().str.contains(busca)
+            | df["CPF"].astype(str).str.lower().str.contains(busca)
+            | df["CNH"].astype(str).str.lower().str.contains(busca)
+        ]
+
+    # Exibe a tabela organizada
+    st.dataframe(df, use_container_width=True, hide_index=True)
+
+    # RESTRICAO DE EXCLUSÃO: Apenas Administrador pode dar baixa
     if st.session_state.eh_admin:
         st.subheader("Dar Baixa em Restrição (Acesso Admin)")
         opcoes = {f"{c['nome']} (CPF: {c['cpf']})": c["cpf"] for c in lista}
