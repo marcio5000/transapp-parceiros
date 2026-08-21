@@ -15,13 +15,35 @@ USUARIOS_AUTORIZADOS = {
 }
 
 
+import json
+
+
+
+import json
+
+
+import json
+
+
 def conectar_google_sheets():
     scope = [
         "https://spreadsheets.google.com/feeds",
         "https://www.googleapis.com/auth/drive",
     ]
 
-    # 1. Prioridade no PC: Tenta usar o arquivo credentials.json local
+    # Prioridade para os Secrets da Nuvem
+    if "gcp_json" in st.secrets:
+        try:
+            info_json = json.loads(st.secrets["gcp_json"])
+            creds = ServiceAccountCredentials.from_json_keyfile_dict(
+                info_json, scope
+            )
+            client = gspread.authorize(creds)
+            return client.open("PARCEIROS APP").sheet1
+        except Exception as e:
+            st.error(f"Erro ao processar st.secrets['gcp_json']: {e}")
+
+    # Fallback para o arquivo local
     caminho_credenciais = os.path.join(diretorio_atual, "credentials.json")
     if os.path.exists(caminho_credenciais):
         creds = ServiceAccountCredentials.from_json_keyfile_name(
@@ -30,48 +52,11 @@ def conectar_google_sheets():
         client = gspread.authorize(creds)
         return client.open("PARCEIROS APP").sheet1
 
-    # 2. Prioridade na Nuvem: Tenta ler dos Secrets do Streamlit Cloud
-    try:
-        if "gcp_service_account" in st.secrets:
-            creds_dict = dict(st.secrets["gcp_service_account"])
-            if "private_key" in creds_dict:
-                creds_dict["private_key"] = creds_dict["private_key"].replace(
-                    "\\n", "\n"
-                )
-            creds = ServiceAccountCredentials.from_json_keyfile_dict(
-                creds_dict, scope
-            )
-            client = gspread.authorize(creds)
-            return client.open("PARCEIROS APP").sheet1
-    except Exception:
-        pass
-
     st.error(
         "Arquivo 'credentials.json' não encontrado na pasta do projeto nem nas configurações da nuvem!"
     )
     st.stop()
 
-
-st.set_page_config(
-    page_title="PARCEIROS APP - Acesso Restrito", page_icon="🔒", layout="wide"
-)
-
-# --- CONTROLE DE SESSÃO / LOGIN ---
-if "logado" not in st.session_state:
-    st.session_state.logado = False
-if "usuario_atual" not in st.session_state:
-    st.session_state.usuario_atual = ""
-
-
-def realizar_login():
-    usuario = st.session_state.txt_usuario.strip().lower()
-    senha = st.session_state.txt_senha.strip()
-
-    if usuario in USUARIOS_AUTORIZADOS and USUARIOS_AUTORIZADOS[usuario] == senha:
-        st.session_state.logado = True
-        st.session_state.usuario_atual = usuario.upper()
-    else:
-        st.error("Usuário ou senha incorretos!")
 
 
 # --- TELA DE LOGIN ---
