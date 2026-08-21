@@ -87,7 +87,12 @@ with col2:
 # --- FORMULÁRIO DE CADASTRO ---
 st.subheader("Cadastrar Nova Restrição")
 with st.form("form_cadastro", clear_on_submit=True):
-    cpf = st.text_input("CPF*")
+    col_f1, col_f2 = st.columns(2)
+    with col_f1:
+        cpf = st.text_input("CPF*")
+    with col_f2:
+        cnh = st.text_input("CNH")
+
     nome = st.text_input("Nome Completo*")
     telefone = st.text_input("Telefone")
     valor = st.text_input("Valor R$", value="0.00")
@@ -104,6 +109,7 @@ with st.form("form_cadastro", clear_on_submit=True):
             else:
                 doc_ref.set({
                     "cpf": cpf.strip(),
+                    "cnh": cnh.strip(),
                     "nome": nome.strip().upper(),
                     "telefone": telefone.strip(),
                     "valor": valor.strip(),
