@@ -14,15 +14,22 @@ USUARIOS_AUTORIZADOS = {
     "parceiro1": "senha123",
 }
 
+# --- INICIALIZAÇÃO DA SESSÃO ---
+if "logado" not in st.session_state:
+    st.session_state.logado = False
+if "usuario_atual" not in st.session_state:
+    st.session_state.usuario_atual = ""
 
-import json
 
+def realizar_login():
+    usr = st.session_state.get("txt_usuario", "").strip().lower()
+    pwd = st.session_state.get("txt_senha", "").strip()
 
-
-import json
-
-
-import json
+    if usr in USUARIOS_AUTORIZADOS and USUARIOS_AUTORIZADOS[usr] == pwd:
+        st.session_state.logado = True
+        st.session_state.usuario_atual = usr.upper()
+    else:
+        st.error("Usuário ou senha incorretos!")
 
 
 def conectar_google_sheets():
@@ -31,19 +38,19 @@ def conectar_google_sheets():
         "https://www.googleapis.com/auth/drive",
     ]
 
-    # Prioridade para os Secrets da Nuvem
-    if "gcp_json" in st.secrets:
-        try:
+    # 1. Tenta carregar dos Secrets do Streamlit Cloud (Nuvem)
+    try:
+        if hasattr(st, "secrets") and "gcp_json" in st.secrets:
             info_json = json.loads(st.secrets["gcp_json"])
             creds = ServiceAccountCredentials.from_json_keyfile_dict(
                 info_json, scope
             )
             client = gspread.authorize(creds)
             return client.open("PARCEIROS APP").sheet1
-        except Exception as e:
-            st.error(f"Erro ao processar st.secrets['gcp_json']: {e}")
+    except Exception:
+        pass
 
-    # Fallback para o arquivo local
+    # 2. Tenta carregar do arquivo local credentials.json (PC / Codespaces)
     caminho_credenciais = os.path.join(diretorio_atual, "credentials.json")
     if os.path.exists(caminho_credenciais):
         creds = ServiceAccountCredentials.from_json_keyfile_name(
@@ -56,7 +63,6 @@ def conectar_google_sheets():
         "Arquivo 'credentials.json' não encontrado na pasta do projeto nem nas configurações da nuvem!"
     )
     st.stop()
-
 
 
 # --- TELA DE LOGIN ---
@@ -116,7 +122,9 @@ with st.form("form_inadimplente", clear_on_submit=True):
 
                 for item in todos:
                     if str(item.get("CPF")).strip() == cpf_limpo:
-                        st.warning("Este CPF já consta na lista de inadimplentes!")
+                        st.warning(
+                            "Este CPF já consta na lista de inadimplentes!"
+                        )
                         st.stop()
 
                 novo_id = len(todos) + 1
@@ -134,7 +142,9 @@ with st.form("form_inadimplente", clear_on_submit=True):
                     responsavel,
                 ])
 
-                st.success(f"Cliente {nome_limpo} registrado por {responsavel}!")
+                st.success(
+                    f"Cliente {nome_limpo} registrado por {responsavel}!"
+                )
                 st.rerun()
             except Exception as e:
                 st.error(f"Erro ao salvar no Google Drive: {e}")
@@ -162,7 +172,7 @@ try:
             }
             for r in registros
         ]
-        st.dataframe(dados_tabela, use_container_width=True)
+        st.dataframe(dados_tabela, width="stretch")
 
         st.subheader("Dar Baixa em Restrição")
         opcoes_remocao = {
