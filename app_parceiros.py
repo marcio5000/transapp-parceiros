@@ -16,28 +16,54 @@ if not firebase_admin._apps:
 
 db = firestore.client()
 
-# --- AUTENTICAÇÃO ---
-USUARIOS = {"admin": "1234", "marcio": "transapp2026", "parceiro1": "senha123"}
+# --- USUÁRIOS FIXOS ADMIN ---
+USUARIOS_FIXOS = {
+    "admin": "1234",
+    "marcio": "transapp2026",
+}
+
+
+def validar_login_parceiro(usuario_input, senha_input):
+    usr_clean = usuario_input.strip().lower()
+    pwd_clean = senha_input.strip()
+
+    # 1. Verifica nos administradores fixos
+    if usr_clean in USUARIOS_FIXOS and USUARIOS_FIXOS[usr_clean] == pwd_clean:
+        return True
+
+    # 2. Verifica no Firebase (Cadastrados pelo App Desktop)
+    try:
+        doc = db.collection("usuarios_parceiros").document(usr_clean).get()
+        if doc.exists:
+            dados = doc.to_dict()
+            if str(dados.get("senha")).strip() == pwd_clean:
+                return True
+    except Exception as e:
+        st.error(f"Erro ao validar login no banco: {e}")
+
+    return False
+
 
 if "logado" not in st.session_state:
     st.session_state.logado = False
 if "usuario" not in st.session_state:
     st.session_state.usuario = ""
 
+# --- TELA DE LOGIN ---
 if not st.session_state.logado:
     st.title("🔒 Login - Portal PARCEIROS APP")
     usr = st.text_input("Usuário")
     pwd = st.text_input("Senha", type="password")
     if st.button("Entrar"):
-        if usr.lower() in USUARIOS and USUARIOS[usr.lower()] == pwd:
+        if validar_login_parceiro(usr, pwd):
             st.session_state.logado = True
-            st.session_state.usuario = usr.upper()
+            st.session_state.usuario = usr.strip().upper()
             st.rerun()
         else:
             st.error("Usuário ou senha incorretos!")
     st.stop()
 
-# --- TELA PRINCIPAL ---
+# --- TELA PRINCIPAL (PÓS-LOGIN) ---
 col1, col2 = st.columns([4, 1])
 with col1:
     st.title("🔴 Portal de Inadimplentes - PARCEIROS")
