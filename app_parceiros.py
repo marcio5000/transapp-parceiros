@@ -27,27 +27,29 @@ def validar_login_parceiro(usuario_input, senha_input):
     usr_clean = usuario_input.strip().lower()
     pwd_clean = senha_input.strip()
 
-    # 1. Verifica nos administradores fixos
+    # 1. Administradores Fixos
     if usr_clean in USUARIOS_FIXOS and USUARIOS_FIXOS[usr_clean] == pwd_clean:
-        return True
+        return True, True  # (valido, eh_admin)
 
-    # 2. Verifica no Firebase (Cadastrados pelo App Desktop)
+    # 2. Parceiros (Firebase)
     try:
         doc = db.collection("usuarios_parceiros").document(usr_clean).get()
         if doc.exists:
             dados = doc.to_dict()
             if str(dados.get("senha")).strip() == pwd_clean:
-                return True
+                return True, False  # (valido, eh_admin)
     except Exception as e:
         st.error(f"Erro ao validar login no banco: {e}")
 
-    return False
+    return False, False
 
 
 if "logado" not in st.session_state:
     st.session_state.logado = False
 if "usuario" not in st.session_state:
     st.session_state.usuario = ""
+if "eh_admin" not in st.session_state:
+    st.session_state.eh_admin = False
 
 # --- TELA DE LOGIN ---
 if not st.session_state.logado:
@@ -55,9 +57,11 @@ if not st.session_state.logado:
     usr = st.text_input("Usuário")
     pwd = st.text_input("Senha", type="password")
     if st.button("Entrar"):
-        if validar_login_parceiro(usr, pwd):
+        valido, eh_admin = validar_login_parceiro(usr, pwd)
+        if valido:
             st.session_state.logado = True
             st.session_state.usuario = usr.strip().upper()
+            st.session_state.eh_admin = eh_admin
             st.rerun()
         else:
             st.error("Usuário ou senha incorretos!")
@@ -67,11 +71,17 @@ if not st.session_state.logado:
 col1, col2 = st.columns([4, 1])
 with col1:
     st.title("🔴 Portal de Inadimplentes - PARCEIROS")
-    st.caption(f"Usuário Conectado: **{st.session_state.usuario}**")
+    perfil_txt = (
+        "ADMINISTRADOR" if st.session_state.eh_admin else "PARCEIRO COMUM"
+    )
+    st.caption(
+        f"Usuário Conectado: **{st.session_state.usuario}** ({perfil_txt})"
+    )
 with col2:
     if st.button("Sair"):
         st.session_state.logado = False
         st.session_state.usuario = ""
+        st.session_state.eh_admin = False
         st.rerun()
 
 # --- FORMULÁRIO DE CADASTRO ---
@@ -114,13 +124,21 @@ lista = [d.to_dict() for d in docs]
 if lista:
     st.dataframe(lista, use_container_width=True)
 
-    opcoes = {f"{c['nome']} (CPF: {c['cpf']})": c["cpf"] for c in lista}
-    sel = st.selectbox("Selecione para dar baixa:", list(opcoes.keys()))
+    # RESTRICAO DE EXCLUSÃO: Apenas Administrador pode dar baixa pela Web
+    if st.session_state.eh_admin:
+        st.subheader("Dar Baixa em Restrição (Acesso Admin)")
+        opcoes = {f"{c['nome']} (CPF: {c['cpf']})": c["cpf"] for c in lista}
+        sel = st.selectbox("Selecione para dar baixa:", list(opcoes.keys()))
 
-    if st.button("Remover Restrição"):
-        doc_id = opcoes[sel].replace(".", "").replace("-", "").strip()
-        db.collection("restricoes").document(doc_id).delete()
-        st.success("Restrição removida com sucesso!")
-        st.rerun()
+        if st.button("Remover Restrição"):
+            doc_id = opcoes[sel].replace(".", "").replace("-", "").strip()
+            db.collection("restricoes").document(doc_id).delete()
+            st.success("Restrição removida com sucesso!")
+            st.rerun()
+    else:
+        st.info(
+            "🔒 A exclusão/baixa de restrições é restrita ao administrador do"
+            " sistema."
+        )
 else:
     st.info("Nenhum cliente negativado na base.")
